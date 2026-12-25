@@ -11,6 +11,7 @@ SET(GEOMAP_SRC
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_json.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_xml.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_shp.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/geo_gpkg.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_draw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_font.c
 )

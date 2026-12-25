@@ -160,16 +160,16 @@ static void geomapdec_finalize(GF_Filter *filter)
 static const GF_FilterCapability GeoMapDecCaps[] =
 	{
 		CAP_UINT(GF_CAPS_INPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_FILE),
-		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_FILE_EXT, "geojson|geojsonl|kml|kmz|gpx|shp"),
-		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_MIME, "application/geo+json|application/vnd.geo+json|application/geo+json-seq|application/vnd.google-earth.kml+xml|application/vnd.google-earth.kmz|application/gpx+xml|application/vnd.shp|application/x-esri-shape"),
+		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_FILE_EXT, "geojson|geojsonl|kml|kmz|gpx|shp|gpkg"),
+		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_MIME, "application/geo+json|application/vnd.geo+json|application/geo+json-seq|application/vnd.google-earth.kml+xml|application/vnd.google-earth.kmz|application/gpx+xml|application/vnd.shp|application/x-esri-shape|application/geopackage+sqlite3|application/geopackage+vnd.sqlite3"),
 		CAP_UINT(GF_CAPS_OUTPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_VISUAL),
 		CAP_UINT(GF_CAPS_OUTPUT, GF_PROP_PID_CODECID, GF_CODECID_RAW),
 };
 
 GF_FilterRegister GeoMapDecoderRegister = {
 	.name = "geomapdec",
-	GF_FS_SET_DESCRIPTION("Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile)")
-		GF_FS_SET_HELP("This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX and ESRI Shapefile (.shp). Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath.")
+	GF_FS_SET_DESCRIPTION("Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage)")
+		GF_FS_SET_HELP("This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp) and GeoPackage. Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath.")
 			.private_size = sizeof(GF_GeoMapDecCtx),
 	SETCAPS(GeoMapDecCaps),
 	.configure_pid = geomapdec_configure_pid,

@@ -1,11 +1,11 @@
 {
     "name": "geomap",
-    "version": "1.0.0",
-    "description": "Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile)",
+    "version": "1.1.0",
+    "description": "Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage)",
     "filters": [
         "geomapdec"
     ],
-    "help": "This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX and ESRI Shapefile (.shp).",
+    "help": "This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp) and GeoPackage.",
     "support": [
         "image"
     ],
@@ -19,7 +19,8 @@
         "kml": "img",
         "kmz": "img",
         "gpx": "img",
-        "shp": "img"
+        "shp": "img",
+        "gpkg": "img"
     },
     "using": [
         "mm_solver_minimal_1.0.1",
@@ -39,7 +40,7 @@
     ],
     "patents": {
         "status": "royalty-free",
-        "note": "GeoJSON (RFC 7946), KML 2.2 (OGC), GPX 1.1 (public domain), ESRI Shapefile (published specification)",
+        "note": "GeoJSON (RFC 7946), KML 2.2 (OGC), GPX 1.1 (public domain), ESRI Shapefile (published specification), GeoPackage (OGC)",
         "checked": "2026-12-25"
     }
 }

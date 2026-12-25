@@ -1,5 +1,5 @@
 # geomap
-This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX and ESRI Shapefile (.shp).
+This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp) and GeoPackage.
 
 Points, lines and surfaces are drawn with their names and colours, on a grid of
 coordinates and with a scale. There is no map underneath: nothing is fetched
@@ -13,6 +13,7 @@ of the 180th meridian are brought together.
 | KML, KMZ | placemarks of any geometry, Google's tracks, shared styles, hidden places | network links, pictures laid on the ground, icons, 3D models, UTF-16 |
 | GPX | tracks, routes and waypoints, with a colour each | elevations and times, UTF-16 |
 | Shapefile | every type, with measures and heights left out | names (.dbf) and projection (.prj), which are in other files |
+| GeoPackage | every layer of shapes, curves included; web map coordinates are brought to degrees | pictures (tiles); layers in other coordinates than the first one, unless all are in degrees or web map coordinates |
 
 The names use one font, for the Latin, Greek and Cyrillic letters; a name in
 another script is not written.

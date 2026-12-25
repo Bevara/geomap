@@ -218,7 +218,7 @@ int geo_number(const char **s, const char *end, double *v)
 int geo_format_from_ext(const char *ext, GeoFormat *format)
 {
 	static const struct { const char *ext; GeoFormat format; } known[] = {
-		{"geojson", GEO_JSON}, {"geojsonl", GEO_JSON}, {"kml", GEO_KML}, {"kmz", GEO_KMZ}, {"gpx", GEO_GPX}, {"shp", GEO_SHP}};
+		{"geojson", GEO_JSON}, {"geojsonl", GEO_JSON}, {"kml", GEO_KML}, {"kmz", GEO_KMZ}, {"gpx", GEO_GPX}, {"shp", GEO_SHP}, {"gpkg", GEO_GPKG}};
 	size_t i, k;
 	for (i = 0; i < sizeof(known) / sizeof(known[0]); i++)
 	{
@@ -249,6 +249,7 @@ int geo_load(Geo *g, GeoFormat format, const unsigned char *data, size_t size)
 		break;
 	case GEO_GPX: err = geo_load_gpx(g, (const char *)data, size); break;
 	case GEO_SHP: err = geo_load_shp(g, data, size); break;
+	case GEO_GPKG: err = geo_load_gpkg(g, data, size); break;
 	}
 	if (err == GEO_OK && !g->ns)
 		err = GEO_ERR_EMPTY;

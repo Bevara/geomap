@@ -1,9 +1,9 @@
 /*
- *  Geographic data (GeoJSON, KML and KMZ, GPX, Shapefile) drawn as one map.
+ *  Geographic data (GeoJSON, KML and KMZ, GPX, Shapefile, GeoPackage) drawn as one map.
  *
  *  This file is part of the Bevara filters, LGPL-2.1-or-later.
  *
- *  The readers (geo_json.c, geo_xml.c, geo_shp.c) all fill the same Geo, which
+ *  The readers (geo_json.c, geo_xml.c, geo_shp.c, geo_gpkg.c) all fill the same Geo, which
  *  geo_draw.c projects and draws. None of it depends on GPAC: these files also
  *  build natively, which is how they are checked.
  */
@@ -21,7 +21,7 @@ typedef enum
 	GEO_ERR_EMPTY = -4
 } GeoError;
 
-typedef enum { GEO_JSON, GEO_KML, GEO_KMZ, GEO_GPX, GEO_SHP } GeoFormat;
+typedef enum { GEO_JSON, GEO_KML, GEO_KMZ, GEO_GPX, GEO_SHP, GEO_GPKG } GeoFormat;
 
 typedef enum { GEO_POINTS, GEO_LINES, GEO_POLYGON } GeoKind;
 
@@ -83,6 +83,7 @@ int geo_load_kml(Geo *g, const char *data, size_t size);
 int geo_load_kmz(Geo *g, const unsigned char *data, size_t size);
 int geo_load_gpx(Geo *g, const char *data, size_t size);
 int geo_load_shp(Geo *g, const unsigned char *data, size_t size);
+int geo_load_gpkg(Geo *g, const unsigned char *data, size_t size);
 int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb);
 
 /* Room for more items after the n in use. */
