@@ -79,6 +79,11 @@ int geo_format_from_ext(const char *ext, GeoFormat *format);
 int geo_draw_file(GeoFormat format, const unsigned char *data, size_t size,
                   unsigned int width, unsigned int height, unsigned char *rgb);
 
+/* WebP pictures are decoded elsewhere: this is called for each one, always in the
+ * same order for a file, and gives its pixels as RGBA, to be freed, or NULL. */
+typedef unsigned char *(*GeoWebp)(void *udta, const unsigned char *data, size_t size, int *width, int *height);
+void geo_set_webp(GeoWebp reader, void *udta);
+
 /* --- between the files of the filter --- */
 
 int geo_init(Geo *g);

@@ -7,6 +7,7 @@ add_definitions(-fpic)
 
 SET(GEOMAP_SRC
         ${CMAKE_CURRENT_SOURCE_DIR}/dec_geomap.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/tile_pipe.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_json.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_xml.c
@@ -18,10 +19,7 @@ SET(GEOMAP_SRC
 )
 
 # stb_image (its inflate, PNG and JPEG) and stb_truetype are single files, in
-# include/. libwebpdecoder reads the tiles that are WebP pictures.
-SET(GEOMAP_LIBS
-        ${CMAKE_CURRENT_SOURCE_DIR}/lib/libwebpdecoder.a
-)
+# include/. The tiles that are WebP pictures go to another filter.
 
 SET(GEOMAP_INC
         ${CMAKE_CURRENT_SOURCE_DIR}
@@ -33,7 +31,7 @@ set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/geo_font.c PROPERTIES
 
 add_filter(geomap
         "${GEOMAP_SRC}"
-        "${GEOMAP_LIBS}"
+        ""
         []
         ""
         "${GEOMAP_INC}"

@@ -7,7 +7,6 @@
 #include <string.h>
 
 #include "geo.h"
-#include "webp/decode.h"
 
 /* for its inflate, and the pictures of tiles */
 #define STB_IMAGE_IMPLEMENTATION
@@ -28,23 +27,22 @@
 #pragma GCC diagnostic pop
 #endif
 
+static GeoWebp webp_reader;
+static void *webp_udta;
+
+void geo_set_webp(GeoWebp reader, void *udta)
+{
+	webp_reader = reader;
+	webp_udta = udta;
+}
+
 unsigned char *geo_picture(const unsigned char *data, size_t size, int *width, int *height)
 {
 	int n;
 	if (size > 0x7fffffff)
 		return NULL;
 	if (size > 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0)
-	{
-		unsigned char *out;
-		if (!WebPGetInfo(data, size, width, height) || *width > 8192 || *height > 8192 || !(out = malloc((size_t)*width * (size_t)*height * 4)))
-			return NULL;
-		if (!WebPDecodeRGBAInto(data, size, out, (size_t)*width * (size_t)*height * 4, *width * 4))
-		{
-			free(out);
-			return NULL;
-		}
-		return out;
-	}
+		return webp_reader ? webp_reader(webp_udta, data, size, width, height) : NULL;
 	if (!stbi_info_from_memory(data, (int)size, width, height, &n) || *width > 8192 || *height > 8192)
 		return NULL;
 	return stbi_load_from_memory(data, (int)size, width, height, &n, 4);

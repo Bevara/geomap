@@ -34,6 +34,9 @@ The shapes of 79 tiles were compared with those of `mapbox-vector-tile`, cut by
 GEOS: same lengths, areas and points. The same tiles in PMTiles and in three kinds of MBTiles give the same picture. 5,000 damaged
 files were read under AddressSanitizer without a fault.
 
+Tiles that are WebP pictures are sent to the filter `libwebp`, which is loaded for them
+only; PNG and JPEG are read here.
+
 The names use one font, for the Latin, Greek and Cyrillic letters; a name in
 another script is not written.
 

@@ -1,17 +1,19 @@
 {
     "name": "geomap",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage, PMTiles, MBTiles)",
     "filters": [
-        "geomapdec"
+        "geomapdec",
+        "geomaptiles"
     ],
-    "help": "This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp), GeoPackage, and the maps made of tiles, PMTiles, MBTiles and vector tiles (.mvt). Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath. Of a map made of tiles, the zoom that fits the picture is drawn, as a street map when its layers are those of a usual schema.",
+    "help": "This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp), GeoPackage, and the maps made of tiles, PMTiles, MBTiles and vector tiles (.mvt). Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath. Of a map made of tiles, the zoom that fits the picture is drawn, as a street map when its layers are those of a usual schema. Tiles that are WebP pictures are decoded by libwebp.",
     "support": [
         "image"
     ],
     "sources": "https://bevara.ddns.net/sources/geomap.accessor",
     "filter_source": {
-        "geomapdec": "dec_geomap.c"
+        "geomapdec": "dec_geomap.c",
+        "geomaptiles": "dec_geomap.c"
     },
     "extension": {
         "geojson": "img",
@@ -47,7 +49,7 @@
     ],
     "patents": {
         "status": "royalty-free",
-        "note": "GeoJSON (RFC 7946), KML 2.2 (OGC), GPX 1.1 (public domain), ESRI Shapefile (published specification), GeoPackage (OGC), PMTiles (public domain), MBTiles and Mapbox Vector Tile (Creative Commons Attribution); WebP under Google's patent grant",
+        "note": "GeoJSON (RFC 7946), KML 2.2 (OGC), GPX 1.1 (public domain), ESRI Shapefile (published specification), GeoPackage (OGC), PMTiles (public domain), MBTiles and Mapbox Vector Tile (Creative Commons Attribution); WebP is decoded by another filter",
         "checked": "2026-12-26"
     }
 }
