@@ -7,11 +7,13 @@
 #include <string.h>
 
 #include "geo.h"
+#include "webp/decode.h"
 
-/* only for its inflate */
+/* for its inflate, and the pictures of tiles */
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
 #define STBI_NO_STDIO
 #define STBI_NO_LINEAR
 #define STBI_NO_HDR
@@ -25,6 +27,28 @@
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
+
+unsigned char *geo_picture(const unsigned char *data, size_t size, int *width, int *height)
+{
+	int n;
+	if (size > 0x7fffffff)
+		return NULL;
+	if (size > 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0)
+	{
+		unsigned char *out;
+		if (!WebPGetInfo(data, size, width, height) || *width > 8192 || *height > 8192 || !(out = malloc((size_t)*width * (size_t)*height * 4)))
+			return NULL;
+		if (!WebPDecodeRGBAInto(data, size, out, (size_t)*width * (size_t)*height * 4, *width * 4))
+		{
+			free(out);
+			return NULL;
+		}
+		return out;
+	}
+	if (!stbi_info_from_memory(data, (int)size, width, height, &n) || *width > 8192 || *height > 8192)
+		return NULL;
+	return stbi_load_from_memory(data, (int)size, width, height, &n, 4);
+}
 
 long geo_inflate(unsigned char *out, size_t size, const unsigned char *in, size_t len)
 {
@@ -67,6 +91,7 @@ void geo_free(Geo *g)
 	free(g->r);
 	free(g->s);
 	free(g->text);
+	free(g->under);
 	memset(g, 0, sizeof(*g));
 }
 
@@ -218,7 +243,8 @@ int geo_number(const char **s, const char *end, double *v)
 int geo_format_from_ext(const char *ext, GeoFormat *format)
 {
 	static const struct { const char *ext; GeoFormat format; } known[] = {
-		{"geojson", GEO_JSON}, {"geojsonl", GEO_JSON}, {"kml", GEO_KML}, {"kmz", GEO_KMZ}, {"gpx", GEO_GPX}, {"shp", GEO_SHP}, {"gpkg", GEO_GPKG}};
+		{"geojson", GEO_JSON}, {"geojsonl", GEO_JSON}, {"kml", GEO_KML}, {"kmz", GEO_KMZ}, {"gpx", GEO_GPX}, {"shp", GEO_SHP}, {"gpkg", GEO_GPKG},
+		{"pmtiles", GEO_PMTILES}, {"mbtiles", GEO_MBTILES}, {"mvt", GEO_MVT}};
 	size_t i, k;
 	for (i = 0; i < sizeof(known) / sizeof(known[0]); i++)
 	{
@@ -233,7 +259,7 @@ int geo_format_from_ext(const char *ext, GeoFormat *format)
 	return 0;
 }
 
-int geo_load(Geo *g, GeoFormat format, const unsigned char *data, size_t size)
+int geo_load(Geo *g, GeoFormat format, const unsigned char *data, size_t size, unsigned int width, unsigned int height)
 {
 	int err = GEO_ERR_VARIANT;
 	switch (format)
@@ -250,8 +276,11 @@ int geo_load(Geo *g, GeoFormat format, const unsigned char *data, size_t size)
 	case GEO_GPX: err = geo_load_gpx(g, (const char *)data, size); break;
 	case GEO_SHP: err = geo_load_shp(g, data, size); break;
 	case GEO_GPKG: err = geo_load_gpkg(g, data, size); break;
+	case GEO_PMTILES: err = geo_load_pmtiles(g, data, size, width, height); break;
+	case GEO_MBTILES: err = geo_load_mbtiles(g, data, size, width, height); break;
+	case GEO_MVT: err = geo_load_mvt(g, data, size, width, height); break;
 	}
-	if (err == GEO_OK && !g->ns)
+	if (err == GEO_OK && !g->ns && !g->under)
 		err = GEO_ERR_EMPTY;
 	return err;
 }
@@ -262,7 +291,7 @@ int geo_draw_file(GeoFormat format, const unsigned char *data, size_t size,
 	Geo g;
 	int err = geo_init(&g);
 	if (err == GEO_OK)
-		err = geo_load(&g, format, data, size);
+		err = geo_load(&g, format, data, size, width, height);
 	if (err == GEO_OK)
 		err = geo_draw(&g, width, height, rgb);
 	geo_free(&g);

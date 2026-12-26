@@ -1,8 +1,8 @@
 /*
  *			GPAC - Multimedia Framework C SDK
  *
- *  This file is part of GPAC / map filter: GeoJSON, KML, KMZ, GPX and
- *  Shapefile, drawn as one picture.
+ *  This file is part of GPAC / map filter: GeoJSON, KML, KMZ, GPX,
+ *  Shapefile, GeoPackage, PMTiles, MBTiles and MVT, drawn as one picture.
  *
  *  The readers and the drawing (geo*.c) have no GPAC dependency, see geo.h.
  *  The format is chosen from the file extension: XML and JSON have no magic
@@ -160,16 +160,16 @@ static void geomapdec_finalize(GF_Filter *filter)
 static const GF_FilterCapability GeoMapDecCaps[] =
 	{
 		CAP_UINT(GF_CAPS_INPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_FILE),
-		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_FILE_EXT, "geojson|geojsonl|kml|kmz|gpx|shp|gpkg"),
-		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_MIME, "application/geo+json|application/vnd.geo+json|application/geo+json-seq|application/vnd.google-earth.kml+xml|application/vnd.google-earth.kmz|application/gpx+xml|application/vnd.shp|application/x-esri-shape|application/geopackage+sqlite3|application/geopackage+vnd.sqlite3"),
+		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_FILE_EXT, "geojson|geojsonl|kml|kmz|gpx|shp|gpkg|pmtiles|mbtiles|mvt"),
+		CAP_STRING(GF_CAPS_INPUT, GF_PROP_PID_MIME, "application/geo+json|application/vnd.geo+json|application/geo+json-seq|application/vnd.google-earth.kml+xml|application/vnd.google-earth.kmz|application/gpx+xml|application/vnd.shp|application/x-esri-shape|application/geopackage+sqlite3|application/geopackage+vnd.sqlite3|application/vnd.pmtiles|application/vnd.mapbox-vector-tile"),
 		CAP_UINT(GF_CAPS_OUTPUT, GF_PROP_PID_STREAM_TYPE, GF_STREAM_VISUAL),
 		CAP_UINT(GF_CAPS_OUTPUT, GF_PROP_PID_CODECID, GF_CODECID_RAW),
 };
 
 GF_FilterRegister GeoMapDecoderRegister = {
 	.name = "geomapdec",
-	GF_FS_SET_DESCRIPTION("Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage)")
-		GF_FS_SET_HELP("This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp) and GeoPackage. Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath.")
+	GF_FS_SET_DESCRIPTION("Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage, PMTiles, MBTiles)")
+		GF_FS_SET_HELP("This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp), GeoPackage, and the maps made of tiles, PMTiles, MBTiles and vector tiles (.mvt). Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath. Of a map made of tiles, the zoom that fits the picture is drawn, as a street map when its layers are those of a usual schema.")
 			.private_size = sizeof(GF_GeoMapDecCtx),
 	SETCAPS(GeoMapDecCaps),
 	.configure_pid = geomapdec_configure_pid,

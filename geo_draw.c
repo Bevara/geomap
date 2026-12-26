@@ -157,6 +157,41 @@ static void edge(Canvas *c, GeoPoint p, GeoPoint q)
 	}
 }
 
+/* An edge that may leave the picture: beyond the left side it counts as if along
+ * it, and beyond the others it does not. */
+static void edge_in(Canvas *c, GeoPoint p, GeoPoint q)
+{
+	const double w = c->w, h = c->h;
+	GeoPoint m;
+	int i;
+	if ((p.y <= 0 && q.y <= 0) || (p.y >= h && q.y >= h) || p.y == q.y)
+		return;
+	if (p.y < 0 || q.y < 0 || p.y > h || q.y > h)
+	{
+		GeoPoint *o = p.y < 0 || p.y > h ? &p : &q;
+		const double y = o->y < 0 ? 0 : h;
+		o->x = p.x + (q.x - p.x) * ((y - p.y) / (q.y - p.y));
+		o->y = y;
+		edge_in(c, p, q);
+		return;
+	}
+	for (i = 0; i < 2; i++)
+	{
+		const double x = i ? w : 0;
+		if ((p.x < x && q.x > x) || (p.x > x && q.x < x))
+		{
+			m.x = x;
+			m.y = clamp(p.y + (q.y - p.y) * ((x - p.x) / (q.x - p.x)), p.y < q.y ? p.y : q.y, p.y < q.y ? q.y : p.y);
+			edge_in(c, p, m);
+			edge_in(c, m, q);
+			return;
+		}
+	}
+	p.x = clamp(p.x, 0, w);
+	q.x = clamp(q.x, 0, w);
+	edge(c, p, q);
+}
+
 /* A segment with round ends: the largest coverage is kept, so that the segments
  * of a line join without showing. */
 static void segment(Canvas *c, GeoPoint p, GeoPoint q, double width)
@@ -488,9 +523,10 @@ static void label(char *out, size_t size, double v, double step, const View *vie
 	snprintf(out, size, "%.*f%s%s", digits, a, view->geographic ? "\xC2\xB0" : "", side);
 }
 
-static void grid(Canvas *c, const View *v)
+static void grid(Canvas *c, const View *v, int faint)
 {
-	static const unsigned char line[4] = {120, 130, 140, 70}, ink[4] = {95, 102, 110, 255};
+	const unsigned char line[4] = {120, 130, 140, faint ? 34 : 70};
+	static const unsigned char ink[4] = {95, 102, 110, 255};
 	const double across = c->w / v->k, step = v->geographic && across > 100 ? (across > 200 ? 30 : 20) : nice(across / 8);
 	const double left = v->geographic && across > 360 ? v->x + (across - 360) / 2 : v->x, right = v->geographic && across > 360 ? left + 360 : v->x + across;
 	char s[64];
@@ -619,7 +655,7 @@ static void draw_lines(Canvas *c, const Geo *g, const View *v, const GeoShape *s
 	if (width > 60)
 		width = 60;
 	/* what is meant for a satellite picture: white, yellow */
-	if (is_light(color))
+	if (!g->tiles && is_light(color))
 	{
 		const unsigned char edge[4] = {90, 96, 104, (unsigned char)(color[3] * 0.8)};
 		lines(c, g, v, s, tmp, width + 1.6, edge);
@@ -647,7 +683,7 @@ static void draw_polygon(Canvas *c, const Geo *g, const View *v, const GeoShape 
 		{
 			n = outline(g, v, &g->r[s->ring + k], tmp);
 			for (i = 0; i < n; i++)
-				edge(c, tmp[i], tmp[i + 1 < n ? i + 1 : 0]);
+				(g->tiles ? edge_in : edge)(c, tmp[i], tmp[i + 1 < n ? i + 1 : 0]);
 		}
 		paint(c, fill, 1);
 	}
@@ -685,7 +721,7 @@ static int too_small(const Geo *g, const View *v, const GeoShape *s, GeoPoint *a
 	const GeoRing *r = &g->r[s->ring], *last = &g->r[s->ring + s->nrings - 1];
 	GeoPoint lo = g->p[r->first], hi = lo;
 	size_t i;
-	if (g->ns > 200)
+	if (g->tiles || g->ns > 200)
 		return 0;
 	for (i = r->first; i < last->first + last->count; i++)
 	{
@@ -741,6 +777,63 @@ static double measure(const GeoPoint *p, size_t n, GeoPoint *middle, double *w, 
 	middle->x = fabs(a) > 1e-9 ? p[0].x + x / (3 * a) : (x0 + x1) / 2;
 	middle->y = fabs(a) > 1e-9 ? p[0].y + y / (3 * a) : (y0 + y1) / 2;
 	return fabs(a) / 2;
+}
+
+/* The points of tiles come with the size of their name, those that matter most
+ * first; one without a mark has its name on it. */
+static void name_places(Canvas *c, const Geo *g, const View *v)
+{
+	static const unsigned char ink[4] = {48, 52, 58, 255}, soft[4] = {92, 98, 106, 255}, wet[4] = {60, 98, 140, 255};
+	static const unsigned char dark[4] = {70, 74, 80, 255}, white[4] = {255, 255, 255, 255};
+	size_t i, k, tried = 0, kept = 0;
+	size_t *seen = malloc(400 * sizeof(*seen));
+	for (i = 0; seen && i < g->ns && tried < 4000 && kept < 400; i++)
+	{
+		const GeoShape *s = &g->s[i];
+		const unsigned char *color = s->style.has & GEO_HAS_FILL ? wet : s->style.width >= 12 ? ink : soft;
+		const char *t = g->text + s->name;
+		GeoPoint p;
+		double w;
+		int free_ = 0;
+		if (s->kind != GEO_POINTS || !s->name)
+			continue;
+		p = place(v, g->p[g->r[s->ring].first]);
+		w = text_width(c, t, s->style.width);
+		if (!(w > 0) || p.x < 0 || p.y < 0 || p.x > c->w || p.y > c->h)
+			continue;
+		tried++;
+		/* what is in two tiles is named once */
+		for (k = 0; k < kept && strcmp(g->text + seen[k], t); k++)
+			;
+		if (k < kept)
+			continue;
+		if (s->style.no_line)
+		{
+			p.x -= w / 2;
+			free_ = reserve(c, p.x - 4, p.y - s->style.width, p.x + w + 4, p.y + 5, 1);
+		}
+		else if ((free_ = reserve(c, p.x - 5, p.y - s->style.width, p.x + w + 9, p.y + 6, 1)))
+		{
+			segment(c, p, p, 6);
+			paint(c, white, 0);
+			segment(c, p, p, 4);
+			paint(c, dark, 0);
+			p.x += 5;
+		}
+		if (!free_)
+			continue;
+		text(c, t, p.x, p.y + s->style.width * 0.35, s->style.width, color);
+		seen[kept++] = s->name;
+	}
+	free(seen);
+}
+
+static void lay(Canvas *c, const unsigned char *under)
+{
+	size_t i;
+	for (i = 0; i < (size_t)c->w * c->h; i++)
+		if (under[i * 4 + 3])
+			blend(c->rgb + i * 3, under + i * 4, 1);
 }
 
 static void names(Canvas *c, const Geo *g, const View *v, GeoPoint *tmp, double radius)
@@ -819,10 +912,10 @@ int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb
 	double least, radius;
 	int err = GEO_OK, pass;
 
-	if (width < 100 || height < 100 || !g->ns)
+	if (width < 100 || height < 100 || (!g->ns && !g->under))
 		return GEO_ERR_EMPTY;
 	v.geographic = 1;
-	for (i = 0; i < g->np && v.geographic; i++)
+	for (i = 0; !g->tiles && i < g->np && v.geographic; i++)
 		v.geographic = fabs(g->p[i].x) <= 360.001 && fabs(g->p[i].y) <= 90.001;
 	if (!v.geographic && g->geographic)
 	{
@@ -834,7 +927,7 @@ int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb
 		}
 		v.geographic = 1;
 	}
-	if (v.geographic)
+	if (v.geographic && !g->tiles)
 	{
 		for (i = 0; i < g->ns; i++)
 			for (k = 0; k < g->s[i].nrings; k++)
@@ -864,6 +957,8 @@ int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb
 				hi.y = g->p[j].y > hi.y ? g->p[j].y : hi.y;
 			}
 		}
+	if (g->tiles)
+		lo.x = lo.y = hi.x = hi.y = 0;
 	if (!(lo.x <= hi.x))
 		return GEO_ERR_EMPTY;
 	/* a single place is shown with some hundred metres around it; and what is
@@ -878,6 +973,13 @@ int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb
 		v.k = (height - 2 * MARGIN) / (hi.y - lo.y > least ? hi.y - lo.y : least);
 	v.x = (lo.x + hi.x) / 2 - width / v.k / 2;
 	v.y = (lo.y + hi.y) / 2 + height / v.k / 2;
+
+	if (g->tiles)
+	{
+		v.x = g->vx;
+		v.y = g->vy;
+		v.k = g->vk;
+	}
 
 	c = calloc(1, sizeof(*c));
 	tmp = malloc((most + 1) * sizeof(*tmp));
@@ -908,8 +1010,13 @@ int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb
 			rgb[i * 3 + 1] = 247;
 			rgb[i * 3 + 2] = 244;
 		}
-		grid(c, &v);
-		scale_bar(c, &v);
+		if (g->under)
+			lay(c, g->under);
+		if (!g->tiles)
+		{
+			grid(c, &v, 0);
+			scale_bar(c, &v);
+		}
 		radius = marks <= 100 ? 4.5 : marks <= 1000 ? 3 : marks <= 10000 ? 2 : 1;
 		for (pass = 0; pass < 3; pass++)
 			for (i = 0; i < g->ns && c->work < MAX_WORK; i++)
@@ -927,10 +1034,27 @@ int geo_draw(Geo *g, unsigned int width, unsigned int height, unsigned char *rgb
 					draw_polygon(c, g, &v, s, tmp);
 				else if (pass == 1 && s->kind == GEO_LINES)
 					draw_lines(c, g, &v, s, tmp, s->style.has & GEO_HAS_WIDTH ? s->style.width : 2, s->style.has & GEO_HAS_LINE ? s->style.line : palette[s->group % 8]);
-				else if (pass == 2 && s->kind == GEO_POINTS)
+				else if (pass == 2 && s->kind == GEO_POINTS && (!g->tiles || !s->style.width))
 					draw_points(c, g, &v, s, radius);
 			}
-		names(c, g, &v, tmp, radius);
+		if (g->tiles)
+		{
+			static const unsigned char ink[4] = {80, 86, 94, 255};
+			if (g->tiles == 1)
+			{
+				grid(c, &v, 1);
+				scale_bar(c, &v);
+			}
+			if (g->credit)
+			{
+				const double w = text_width(c, g->text + g->credit, 10);
+				if (w > 0 && reserve(c, 5, height - 34.0, 9 + w, height - 20.0, 1))
+					text(c, g->text + g->credit, 7, height - 24.0, 10, ink);
+			}
+			name_places(c, g, &v);
+		}
+		else
+			names(c, g, &v, tmp, radius);
 	}
 	if (c)
 	{

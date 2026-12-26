@@ -1,11 +1,11 @@
 {
     "name": "geomap",
-    "version": "1.1.0",
-    "description": "Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage)",
+    "version": "1.2.0",
+    "description": "Map viewer (GeoJSON, KML, KMZ, GPX, Shapefile, GeoPackage, PMTiles, MBTiles)",
     "filters": [
         "geomapdec"
     ],
-    "help": "This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp) and GeoPackage.",
+    "help": "This filter draws geographic data as a picture of 1024 x 768 pixels: GeoJSON, KML, KMZ, GPX, ESRI Shapefile (.shp), GeoPackage, and the maps made of tiles, PMTiles, MBTiles and vector tiles (.mvt). Points, lines and surfaces are drawn on a grid of coordinates, with their names and colours; there is no map underneath. Of a map made of tiles, the zoom that fits the picture is drawn, as a street map when its layers are those of a usual schema.",
     "support": [
         "image"
     ],
@@ -20,7 +20,10 @@
         "kmz": "img",
         "gpx": "img",
         "shp": "img",
-        "gpkg": "img"
+        "gpkg": "img",
+        "pmtiles": "img",
+        "mbtiles": "img",
+        "mvt": "img"
     },
     "using": [
         "mm_solver_minimal_1.0.1",
@@ -44,7 +47,7 @@
     ],
     "patents": {
         "status": "royalty-free",
-        "note": "GeoJSON (RFC 7946), KML 2.2 (OGC), GPX 1.1 (public domain), ESRI Shapefile (published specification), GeoPackage (OGC)",
-        "checked": "2026-12-25"
+        "note": "GeoJSON (RFC 7946), KML 2.2 (OGC), GPX 1.1 (public domain), ESRI Shapefile (published specification), GeoPackage (OGC), PMTiles (public domain), MBTiles and Mapbox Vector Tile (Creative Commons Attribution); WebP under Google's patent grant",
+        "checked": "2026-12-26"
     }
 }

@@ -12,12 +12,16 @@ SET(GEOMAP_SRC
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_xml.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_shp.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_gpkg.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/geo_tiles.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_draw.c
         ${CMAKE_CURRENT_SOURCE_DIR}/geo_font.c
 )
 
-# stb_image (its inflate) and stb_truetype are single files, in include/.
-SET(GEOMAP_LIBS)
+# stb_image (its inflate, PNG and JPEG) and stb_truetype are single files, in
+# include/. libwebpdecoder reads the tiles that are WebP pictures.
+SET(GEOMAP_LIBS
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/libwebpdecoder.a
+)
 
 SET(GEOMAP_INC
         ${CMAKE_CURRENT_SOURCE_DIR}

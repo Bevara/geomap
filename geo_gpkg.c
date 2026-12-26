@@ -1,7 +1,8 @@
 /*
  *  GeoPackage (OGC 12-128): layers of shapes in an SQLite database - see geo.h.
  *  The tables are walked through directly, without SQLite: a page of a table is
- *  either a list of pages or a list of rows. Pictures (tiles) are not drawn.
+ *  either a list of pages or a list of rows. The tiles of a GeoPackage are not
+ *  drawn; those of an MBTiles, which is such a database too, are.
  */
 
 #include <math.h>
@@ -117,7 +118,7 @@ static int walk(Db *db, unsigned long page, int depth, Value *v, RowFn row, void
 {
 	const unsigned char *p;
 	size_t head, cells, i;
-	int err = GEO_OK;
+	int err = GEO_OK, above;
 
 	/* (a page read twice is a circle) */
 	if (!page || page > db->size / db->page || depth > MAX_DEPTH || db->visited++ > db->size / db->page)
@@ -125,11 +126,13 @@ static int walk(Db *db, unsigned long page, int depth, Value *v, RowFn row, void
 	p = db->data + (size_t)(page - 1) * db->page;
 	head = page == 1 ? 100 : 0;
 	cells = be(p + head + 3, 2);
-	if (p[head] != 5 && p[head] != 13)
+	/* (2 and 10: a table WITHOUT ROWID, whose pages above have rows too) */
+	if (p[head] != 5 && p[head] != 13 && p[head] != 2 && p[head] != 10)
 		return GEO_OK;
+	above = p[head] == 5 || p[head] == 2;
 	for (i = 0; i < cells && err == GEO_OK; i++)
 	{
-		const size_t list = head + (p[head] == 5 ? 12 : 8) + i * 2;
+		const size_t list = head + (above ? 12 : 8) + i * 2;
 		size_t at, took, local, most, least;
 		unsigned long long size, id;
 		double number;
@@ -145,17 +148,26 @@ static int walk(Db *db, unsigned long page, int depth, Value *v, RowFn row, void
 			err = walk(db, be(p + at, 4), depth + 1, v, row, to);
 			continue;
 		}
+		if (p[head] == 2)
+		{
+			err = walk(db, be(p + at, 4), depth + 1, v, row, to);
+			if (err != GEO_OK)
+				break;
+			at += 4;
+		}
 		took = varint(p + at, db->usable - at, &size);
 		at += took;
-		if (!took || !(took = varint(p + at, db->usable - at, &id)))
+		id = 0;
+		if (!took || (p[head] == 13 && !(took = varint(p + at, db->usable - at, &id))))
 			continue;
-		at += took;
+		if (p[head] == 13)
+			at += took;
 		/* (negative numbers are written on 64 bits) */
 		number = id >> 63 ? -(double)(~id + 1) : (double)id;
 		if (size > db->size)
 			continue;
 		/* a large row goes on in pages of its own */
-		most = db->usable - 35;
+		most = p[head] == 13 ? db->usable - 35 : (db->usable - 12) * 64 / 255 - 23;
 		least = (db->usable - 12) * 32 / 255 - 23;
 		local = (size_t)size;
 		if (size > most)
@@ -188,7 +200,7 @@ static int walk(Db *db, unsigned long page, int depth, Value *v, RowFn row, void
 			err = read_row(whole, local, number, v, row, to);
 		free(whole);
 	}
-	if (p[head] == 5 && err == GEO_OK)
+	if (above && err == GEO_OK)
 		err = walk(db, be(p + head + 8, 4), depth + 1, v, row, to);
 	return err;
 }
@@ -706,6 +718,21 @@ static int system_row(void *to, double id, const Value *v, size_t n)
 	return GEO_OK;
 }
 
+static int open_db(Db *db, const unsigned char *data, size_t size)
+{
+	if (size < 512 || memcmp(data, "SQLite format 3", 16) != 0)
+		return GEO_ERR_BITSTREAM;
+	memset(db, 0, sizeof(*db));
+	db->data = data;
+	db->size = size;
+	db->page = be(data + 16, 2) == 1 ? 65536 : be(data + 16, 2);
+	if (db->page < 512 || (db->page & (db->page - 1)) || data[20] > db->page - 480)
+		return GEO_ERR_BITSTREAM;
+	db->usable = db->page - data[20];
+	/* (texts in UTF-16: no writer of these files does that) */
+	return be(data + 56, 4) > 1 ? GEO_ERR_VARIANT : GEO_OK;
+}
+
 int geo_load_gpkg(Geo *g, const unsigned char *data, size_t size)
 {
 	static const char *const names[] = {"name", "title", "nom", "label", "name_en"};
@@ -717,18 +744,9 @@ int geo_load_gpkg(Geo *g, const unsigned char *data, size_t size)
 	size_t i, k;
 	int err, mixed = 0;
 
-	if (size < 512 || memcmp(data, "SQLite format 3", 16) != 0)
-		return GEO_ERR_BITSTREAM;
-	memset(&db, 0, sizeof(db));
-	db.data = data;
-	db.size = size;
-	db.page = be(data + 16, 2) == 1 ? 65536 : be(data + 16, 2);
-	if (db.page < 512 || (db.page & (db.page - 1)) || data[20] > db.page - 480)
-		return GEO_ERR_BITSTREAM;
-	db.usable = db.page - data[20];
-	/* (texts in UTF-16: no writer of these files does that) */
-	if (be(data + 56, 4) > 1)
-		return GEO_ERR_VARIANT;
+	err = open_db(&db, data, size);
+	if (err != GEO_OK)
+		return err;
 	v = malloc(MAX_COLUMNS * sizeof(*v));
 	if (!v)
 		return GEO_ERR_MEMORY;
@@ -785,5 +803,279 @@ int geo_load_gpkg(Geo *g, const unsigned char *data, size_t size)
 	}
 	free(l.e);
 	free(v);
+	return err;
+}
+
+/* ------------------------------------------------------------------------- */
+/* MBTiles                                                                   */
+/* ------------------------------------------------------------------------- */
+
+typedef struct
+{
+	unsigned long x, y;
+	unsigned long long key;   /* what its picture is known by, when it is in another table */
+	unsigned char *data;
+	size_t size;
+} Kept;
+
+typedef struct
+{
+	Db db;
+	Value *v;
+	GeoTiles *t;
+	unsigned long tiles, pictures;                    /* their first pages */
+	int z, x, y, data, id, pid, pdata;                /* their columns */
+	int zoom;
+	double x0, y0, x1, y1;
+	Kept *kept;
+	size_t n, cap, total;
+	char *text;                                       /* the metadata that are kept */
+	size_t ntext;
+} Mb;
+
+static unsigned long long hash(const unsigned char *p, size_t n)
+{
+	unsigned long long h = 14695981039346656037ull;
+	while (n--)
+		h = (h ^ *p++) * 1099511628211ull;
+	return h;
+}
+
+/* What names a picture is a text, or a number. */
+static unsigned long long key_of(const Value *v, double id)
+{
+	if (v->type == SQL_TEXT || v->type == SQL_BLOB)
+		return hash(v->p, v->len);
+	if (v->type != SQL_NULL)
+		id = v->number;
+	return id >= 0 && id < 1e18 ? (unsigned long long)id : 0;
+}
+
+static int where(const Mb *m, const Value *v, size_t n, int *z, double *x, double *y)
+{
+	double side;
+	if ((size_t)m->z >= n || (size_t)m->x >= n || (size_t)m->y >= n || !(v[m->z].number >= 0 && v[m->z].number <= GEO_MAX_ZOOM))
+		return 0;
+	*z = (int)v[m->z].number;
+	side = (double)(1ul << *z);
+	*x = v[m->x].number;
+	/* rows are counted from the south */
+	*y = side - 1 - v[m->y].number;
+	return *x >= 0 && *y >= 0 && *x < side && *y < side;
+}
+
+static int level_row(void *to, double id, const Value *v, size_t n)
+{
+	Mb *m = to;
+	GeoLevel *l;
+	int z;
+	double x, y;
+	(void)id;
+	if (!where(m, v, n, &z, &x, &y))
+		return GEO_OK;
+	l = &m->t->level[z];
+	if (!l->n++)
+	{
+		l->x0 = l->x1 = x;
+		l->y0 = l->y1 = y;
+	}
+	l->x0 = x < l->x0 ? x : l->x0;
+	l->x1 = x > l->x1 ? x : l->x1;
+	l->y0 = y < l->y0 ? y : l->y0;
+	l->y1 = y > l->y1 ? y : l->y1;
+	return GEO_OK;
+}
+
+static int keep(Mb *m, Kept *k, const Value *v)
+{
+	if (k->data || (v->type != SQL_BLOB && v->type != SQL_TEXT) || !v->len || v->len > (64u << 20) || m->total + v->len > (400u << 20))
+		return GEO_OK;
+	k->data = malloc(v->len);
+	if (!k->data)
+		return GEO_ERR_MEMORY;
+	memcpy(k->data, v->p, v->len);
+	k->size = v->len;
+	m->total += v->len;
+	return GEO_OK;
+}
+
+static int tile_row(void *to, double id, const Value *v, size_t n)
+{
+	Mb *m = to;
+	Kept *k;
+	int z, err;
+	double x, y;
+	(void)id;
+	if (!where(m, v, n, &z, &x, &y) || z != m->zoom || x < m->x0 || x > m->x1 || y < m->y0 || y > m->y1 || m->n >= 4096)
+		return GEO_OK;
+	err = geo_grow((void **)&m->kept, &m->cap, m->n, 1, sizeof(Kept));
+	if (err != GEO_OK)
+		return err;
+	k = &m->kept[m->n++];
+	memset(k, 0, sizeof(*k));
+	k->x = (unsigned long)x;
+	k->y = (unsigned long)y;
+	if (m->data >= 0)
+		return (size_t)m->data < n ? keep(m, k, &v[m->data]) : GEO_OK;
+	if ((size_t)m->id < n)
+		k->key = key_of(&v[m->id], 0);
+	return GEO_OK;
+}
+
+static int picture_row(void *to, double id, const Value *v, size_t n)
+{
+	Mb *m = to;
+	unsigned long long key;
+	size_t i;
+	int err = GEO_OK;
+	if ((size_t)m->pid >= n || (size_t)m->pdata >= n)
+		return GEO_OK;
+	key = key_of(&v[m->pid], id);
+	for (i = 0; i < m->n && err == GEO_OK; i++)
+		if (m->kept[i].key == key)
+			err = keep(m, &m->kept[i], &v[m->pdata]);
+	return err;
+}
+
+static int mb_open(GeoTiles *t, int z, double x0, double y0, double x1, double y1)
+{
+	Mb *m = t->from;
+	int err;
+	m->zoom = z;
+	m->x0 = x0;
+	m->y0 = y0;
+	m->x1 = x1;
+	m->y1 = y1;
+	m->db.visited = 0;
+	err = walk(&m->db, m->tiles, 0, m->v, tile_row, m);
+	m->db.visited = 0;
+	if (err == GEO_OK && m->data < 0)
+		err = walk(&m->db, m->pictures, 0, m->v, picture_row, m);
+	return err;
+}
+
+static int mb_tile(GeoTiles *t, int z, unsigned long x, unsigned long y, const unsigned char **data, size_t *size)
+{
+	const Mb *m = t->from;
+	size_t i;
+	(void)z;
+	*size = 0;
+	for (i = 0; i < m->n; i++)
+		if (m->kept[i].x == x && m->kept[i].y == y && m->kept[i].data)
+		{
+			*data = m->kept[i].data;
+			*size = m->kept[i].size;
+			break;
+		}
+	return GEO_OK;
+}
+
+static int metadata_row(void *to, double id, const Value *v, size_t n)
+{
+	Mb *m = to;
+	(void)id;
+	if (n < 2 || v[0].type != SQL_TEXT || v[1].type != SQL_TEXT)
+		return GEO_OK;
+	if (same((const char *)v[0].p, v[0].len, "bounds", 6))
+	{
+		const char *s = (const char *)v[1].p, *end = s + v[1].len;
+		double b[4];
+		int i;
+		for (i = 0; i < 4; i++)
+		{
+			while (s < end && (*s == ' ' || *s == ','))
+				s++;
+			if (!geo_number(&s, end, &b[i]))
+				return GEO_OK;
+		}
+		m->t->west = b[0];
+		m->t->south = b[1];
+		m->t->east = b[2];
+		m->t->north = b[3];
+	}
+	if (same((const char *)v[0].p, v[0].len, "format", 6))
+		m->t->raster = !same((const char *)v[1].p, v[1].len, "pbf", 3) && !same((const char *)v[1].p, v[1].len, "mvt", 3);
+	if (same((const char *)v[0].p, v[0].len, "attribution", 11) && !m->text && v[1].len)
+	{
+		m->text = malloc(v[1].len);
+		if (!m->text)
+			return GEO_ERR_MEMORY;
+		memcpy(m->text, v[1].p, v[1].len);
+		m->t->credit = m->text;
+		m->t->ncredit = v[1].len;
+	}
+	return GEO_OK;
+}
+
+int geo_load_mbtiles(Geo *g, const unsigned char *data, size_t size, unsigned int width, unsigned int height)
+{
+	/* the table of tiles; or that of where they are, and that of what they are,
+	 * so that the sea is written once */
+	static const char *const known[][4] = {{"tiles", NULL, NULL, NULL}, {"tiles_with_hash", NULL, NULL, NULL}, {"map", "images", "tile_id", "tile_id"}, {"tiles_shallow", "tiles_data", "tile_data_id", "tile_data_id"}};
+	GeoTiles t;
+	Mb m;
+	Table a, b;
+	size_t i;
+	int err;
+
+	memset(&t, 0, sizeof(t));
+	memset(&m, 0, sizeof(m));
+	err = open_db(&m.db, data, size);
+	if (err != GEO_OK)
+		return err;
+	m.v = malloc(MAX_COLUMNS * sizeof(Value));
+	if (!m.v)
+		return GEO_ERR_MEMORY;
+	m.t = &t;
+	t.from = &m;
+	t.open = mb_open;
+	t.tile = mb_tile;
+	for (i = 0; i < sizeof(known) / sizeof(known[0]) && err == GEO_OK && !m.tiles; i++)
+	{
+		err = find_table(&m.db, m.v, known[i][0], strlen(known[i][0]), &a);
+		if (err == GEO_OK && a.root)
+		{
+			m.z = column_z(&a, "zoom_level");
+			m.x = column_z(&a, "tile_column");
+			m.y = column_z(&a, "tile_row");
+			m.data = known[i][1] ? -1 : column_z(&a, "tile_data");
+			memset(&b, 0, sizeof(b));
+			if (known[i][1])
+			{
+				m.id = column_z(&a, known[i][2]);
+				err = find_table(&m.db, m.v, known[i][1], strlen(known[i][1]), &b);
+				if (err == GEO_OK)
+				{
+					m.pictures = b.root;
+					m.pid = column_z(&b, known[i][3]);
+					m.pdata = column_z(&b, "tile_data");
+				}
+				free(b.sql);
+			}
+			if (m.z >= 0 && m.x >= 0 && m.y >= 0 && (known[i][1] ? m.id >= 0 && m.pictures && m.pid >= 0 && m.pdata >= 0 : m.data >= 0))
+				m.tiles = a.root;
+		}
+		free(a.sql);
+	}
+	if (err == GEO_OK && !m.tiles)
+		err = GEO_ERR_VARIANT;
+	if (err == GEO_OK)
+	{
+		err = find_table(&m.db, m.v, "metadata", 8, &a);
+		m.db.visited = 0;
+		if (err == GEO_OK && a.root)
+			err = walk(&m.db, a.root, 0, m.v, metadata_row, &m);
+		free(a.sql);
+	}
+	m.db.visited = 0;
+	if (err == GEO_OK)
+		err = walk(&m.db, m.tiles, 0, m.v, level_row, &m);
+	if (err == GEO_OK)
+		err = geo_draw_tiles(g, &t, width, height);
+	for (i = 0; i < m.n; i++)
+		free(m.kept[i].data);
+	free(m.kept);
+	free(m.text);
+	free(m.v);
 	return err;
 }
